@@ -3,8 +3,8 @@ class Rx < Formula
 
   desc "Checks for building and shipping Raycast extensions"
   homepage "https://github.com/chrismessina/raycast-harness"
-  url "https://registry.npmjs.org/@chrismessina/raycast-harness/-/raycast-harness-0.8.3.tgz"
-  sha256 "b34dcbed8ee4cf12f23d7fa576f2d7ae5b52624e27a6030e10cb32e93fb6b6af"
+  url "https://registry.npmjs.org/@chrismessina/raycast-harness/-/raycast-harness-0.9.0.tgz"
+  sha256 "9a30b019bec2924eae62db2cb547558768db36cfe3f9dadca4ecdf9c3e31cb98"
   license "Apache-2.0"
 
   depends_on :macos
