@@ -1,0 +1,76 @@
+name: rx
+
+# Keeps Formula/rx.rb on npm's latest @chrismessina/raycast-harness.
+#   test    contents: read. Bumps the formula if npm has a newer version, then installs and tests
+#           it on a clean Mac. Also runs on every push and pull request.
+#   commit  contents: write. Only after `test` passes with a new version. Repeats the bump from a
+#           fresh checkout and commits it through the GitHub API, so GitHub signs it.
+# To update right after a release: gh workflow run rx.yml -R chrismessina/homebrew-tap
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: rx-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - id: bump
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          scripts/bump-rx.sh
+          if ! git diff --quiet; then
+            version="$(sed -nE 's|^  url ".*-([0-9.]+)\.tgz"|\1|p' Formula/rx.rb)"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install and test the formula
+        if: steps.bump.outputs.version != '' || github.event_name != 'schedule'
+        run: |
+          taps="$(brew --repository)/Library/Taps/chrismessina"
+          mkdir -p "$taps"
+          ln -s "$GITHUB_WORKSPACE" "$taps/homebrew-tap"
+          brew trust --tap chrismessina/tap
+          brew style chrismessina/tap/rx
+          brew audit --strict --online chrismessina/tap/rx
+          brew install chrismessina/tap/rx
+          brew test chrismessina/tap/rx
+
+  commit:
+    needs: test
+    if: github.ref == 'refs/heads/main' && needs.test.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - run: |
+          blob="$(git rev-parse HEAD:Formula/rx.rb)"
+          scripts/bump-rx.sh "$VERSION"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/Formula/rx.rb" \
+            -f branch=main -f sha="$blob" -f message="rx $VERSION" \
+            -f content="$(base64 -w0 Formula/rx.rb)" --jq .commit.html_url
